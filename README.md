@@ -26,6 +26,12 @@ v2 is a full redesign in a Nothing-style dot-matrix look: black and white, one y
 
 ---
 
+## Source preview · 5.14.0 (111)
+
+**Tune → Voice → Gemini 4 Live · Alpha** enables native two-way speech with up to 12 preset voices. Select a voice and open Voice from Home or chat. Your microphone streams through OpenRouter to Google while unmuted. A global realtime-enabled key and credit are required. Audio is approximately $3 per million input tokens and $12 per million output tokens. This mode keeps no chat transcript. See [setup, pricing and installation notes](./RELEASE_NOTES_5.14.0.md).
+
+The preview debug APK installs separately from the stable app. The following downloads are the published v2.2 builds.
+
 ## Install in 60 seconds
 
 1. **Download** `kryzz-ai-5.13.10-release.apk` (about 9 MB) from the [latest release](https://github.com/kriddss3/kryzz-ai/releases/latest).
@@ -45,7 +51,7 @@ Prefer automatic updates? Add `https://github.com/kriddss3/kryzz-ai` to [Obtaini
 - **Eight arms, one app.** Talk for conversations, Run for multi-step tool work, Voice for hands-free talking with barge-in, Make for images and clips, Find for free-to-reuse images, Crew for bots that work on a schedule, and Tune for settings. An 8-dot rail on the right edge switches between them.
 - **Real files out, not just text.** Run can hand back DOCX, XLSX, PDF, SQLite, and code ZIPs, stored in private app storage until you share them. The Inkwell collects everything Kryzz made.
 - **Any model you like.** Pick from the OpenRouter catalog, or switch to MiniMax. You pay your provider directly for what you use, and Run has a per-run cost cap (default $0.25).
-- **Open source, MIT.** Read it, fork it, build it yourself. 780 unit tests.
+- **Open source, MIT.** Read it, fork it, build it yourself.
 
 ### How it compares
 
@@ -152,7 +158,7 @@ See [`CHANGELOG.md`](./CHANGELOG.md). v2.0's notes: [`RELEASE_NOTES_5.12.14.md`]
 
 ## Download details
 
-Both APKs for the source in this repository are published on the **GitHub Release** page:
+Both APKs for v2.2 are published on the **GitHub Release** page:
 
 👉 **[`v2.2` release page →](https://github.com/kriddss3/kryzz-ai/releases/tag/v2.2)**
 

@@ -221,6 +221,7 @@ fun ChatScreen(
     val voicePhase by vm.voicePhase.collectAsStateWithLifecycle()
     // The voice level is not collected here: it changes every 30ms, so only the voice
     // waveform reads it (see VoiceChatOverlay).
+    val liveActive by vm.liveActive.collectAsStateWithLifecycle()
     val voiceTranscript by vm.voiceTranscript.collectAsStateWithLifecycle()
     val voiceMuted by vm.voiceMicMuted.collectAsStateWithLifecycle()
     // Voice's keyboard button: once the overlay closes, focus the reply line and open the keyboard.
@@ -766,6 +767,7 @@ fun requestVoice() {
                 }
                 if (voicePhase != VoicePhase.IDLE) {
                     VoiceChatOverlay(
+                        live = liveActive,
                         phase = voicePhase,
                         levelSource = vm.voiceLevel,
                         transcript = voiceTranscript,
@@ -993,6 +995,7 @@ private fun String.compactModel(): String = substringAfter('/').ifBlank { "Selec
  */
 @Composable
 private fun VoiceChatOverlay(
+    live: Boolean,
     phase: VoicePhase,
     levelSource: StateFlow<Float>,
     transcript: String,
@@ -1039,7 +1042,16 @@ private fun VoiceChatOverlay(
         }
     }
     val turns = remember(messages) { voiceTurns(messages) }
-    val lines = remember(phase, transcript, muted, turns) { voiceLines(phase, transcript, muted, turns) }
+    val lines = if (live) ai.daylight.assistant.ui.voice.VoiceLines(
+        previous = "Gemini 4 Live · No chat history",
+        current = transcript.ifBlank { null },
+        placeholder = when {
+            phase == VoicePhase.PROCESSING -> "Connecting…"
+            muted -> "Mic muted."
+            phase == VoicePhase.SPEAKING -> "Speaking · Audio only"
+            else -> "Your turn."
+        }
+    ) else remember(phase, transcript, muted, turns) { voiceLines(phase, transcript, muted, turns) }
 
     BoxWithConstraints(
         Modifier
@@ -1123,14 +1135,16 @@ private fun VoiceChatOverlay(
                         .clickable(onClick = onTap)
                         .testTag("voice_primary_action")
                         .semantics {
-                            contentDescription = voiceOverlayDescription(phase)
+                            contentDescription = if (live && phase != VoicePhase.PROCESSING) {
+                                if (muted) "Unmute" else "Mute"
+                            } else voiceOverlayDescription(phase)
                             role = Role.Button
                         },
                     contentAlignment = Alignment.Center
                 ) {
                     Box(Modifier.size(core).background(c.accent, CircleShape), contentAlignment = Alignment.Center) {
                         Icon(
-                            painterResource(voiceCoreIcon(phase, muted)),
+                            painterResource(voiceCoreIcon(if (live && phase == VoicePhase.SPEAKING) VoicePhase.LISTENING else phase, muted)),
                             null,
                             Modifier.size(if (compact) 26.dp else 30.dp),
                             tint = c.onAccent
@@ -1153,7 +1167,13 @@ private fun VoiceChatOverlay(
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                (if (searching && phase == VoicePhase.PROCESSING) "Searching the web, tap stop to cancel"
+                (if (live) {
+                    when {
+                        phase == VoicePhase.PROCESSING -> "Tap stop to cancel"
+                        muted -> "Tap mic to unmute"
+                        else -> "Speak to interrupt · Tap mic to mute"
+                    }
+                } else if (searching && phase == VoicePhase.PROCESSING) "Searching the web, tap stop to cancel"
                     else voicePhaseHint(phase, muted)).uppercase(Locale.US),
                 Modifier.fillMaxWidth(),
                 style = DotType.Caption,

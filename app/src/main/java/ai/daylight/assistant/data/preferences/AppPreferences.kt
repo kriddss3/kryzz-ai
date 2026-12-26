@@ -105,6 +105,9 @@ data class SettingsState(
     val fishSpeed: Float = 1f,
     val voiceEmotions: Boolean = true,
     val voiceFishStreaming: Boolean = true,
+    val geminiLive: Boolean = false,
+    val liveVoice: String = "",
+    val liveCaptions: Boolean = false,
     /** v2.1: a reply model that hears audio (Gemini) gets the recording itself; no transcriber step. */
     val voiceDirectAudio: Boolean = true,
     /** v2.1: how readily the voice mic takes a sound for speech. */
@@ -174,6 +177,9 @@ class AppPreferences(private val context: Context) {
         val fishSpeed = floatPreferencesKey("fish_speed")
         val voiceEmotions = booleanPreferencesKey("voice_emotions")
         val voiceFishStreaming = booleanPreferencesKey("voice_fish_streaming")
+        val geminiLive = booleanPreferencesKey("geminiLive")
+        val liveVoice = stringPreferencesKey("liveVoice")
+        val liveCaptions = booleanPreferencesKey("liveCaptions")
         val voiceDirectAudio = booleanPreferencesKey("voice_direct_audio")
         val voiceSensitivity = stringPreferencesKey("voice_sensitivity")
         val makeStyle = stringPreferencesKey("make_style")
@@ -248,6 +254,9 @@ class AppPreferences(private val context: Context) {
                 fishSpeed = (p[Keys.fishSpeed] ?: 1f).coerceIn(0.5f, 2f),
                 voiceEmotions = p[Keys.voiceEmotions] ?: true,
                 voiceFishStreaming = p[Keys.voiceFishStreaming] ?: true,
+                geminiLive = p[Keys.geminiLive] ?: false,
+                liveVoice = p[Keys.liveVoice] ?: "",
+                liveCaptions = p[Keys.liveCaptions] ?: false,
                 voiceDirectAudio = p[Keys.voiceDirectAudio] ?: true,
                 voiceSensitivity = VoiceSensitivity.from(p[Keys.voiceSensitivity]),
                 makeStyle = MakeStyle.from(p[Keys.makeStyle]),
@@ -485,6 +494,9 @@ class AppPreferences(private val context: Context) {
     suspend fun setFishSpeed(value: Float) = context.dataStore.edit { it[Keys.fishSpeed] = value.coerceIn(0.5f, 2f) }
     suspend fun setVoiceEmotions(value: Boolean) = context.dataStore.edit { it[Keys.voiceEmotions] = value }
     suspend fun setVoiceFishStreaming(value: Boolean) = context.dataStore.edit { it[Keys.voiceFishStreaming] = value }
+    suspend fun setGeminiLive(value: Boolean) = context.dataStore.edit { it[Keys.geminiLive] = value }
+    suspend fun setLiveVoice(value: String) = context.dataStore.edit { it[Keys.liveVoice] = value }
+    suspend fun setLiveCaptions(value: Boolean) = context.dataStore.edit { it[Keys.liveCaptions] = value }
     suspend fun setVoiceDirectAudio(value: Boolean) = context.dataStore.edit { it[Keys.voiceDirectAudio] = value }
     suspend fun setVoiceSensitivity(value: VoiceSensitivity) = context.dataStore.edit { it[Keys.voiceSensitivity] = value.name }
     suspend fun setMakeStyle(value: MakeStyle) = context.dataStore.edit { it[Keys.makeStyle] = value.name }

@@ -99,6 +99,8 @@ import ai.daylight.assistant.ui.tune.TuneSubpageModel
 import ai.daylight.assistant.ui.tune.TuneTrailing
 import ai.daylight.assistant.voice.FishEngines
 import ai.daylight.assistant.voice.FishVoices
+import ai.daylight.assistant.data.preferences.SettingsState
+import ai.daylight.assistant.voice.GeminiLive
 import ai.daylight.assistant.voice.VoiceConfig
 import ai.daylight.assistant.voice.VoiceHearing
 import ai.daylight.assistant.voice.VoiceSensitivity
@@ -663,6 +665,10 @@ fun VoiceSettingsScreen(vm: SettingsViewModel, onBack: () -> Unit) {
     val engine = FishEngines.options.firstOrNull { it.id == settings.fishModel } ?: FishEngines.options.first()
 
     TunePage("Voice", onBack, mark = R.drawable.kz_led_voice) {
+        LiveVoiceSettings(settings, vm::setGeminiLive, vm::setLiveCaptions, vm::setLiveVoice, vm::liveVoices)
+        if (settings.geminiLive) {
+            return@TunePage
+        }
         DotNotice(
             "In a chat with nothing typed, the send button becomes a microphone. Tap it, speak, and Kryzz answers out loud; your words and the reply still appear in the chat. The transcriber hears you, the reply model answers, and Fish Audio speaks."
         )
@@ -1129,3 +1135,48 @@ fun PrivacySettingsScreen(vm: SettingsViewModel, onBack: () -> Unit) {
 }
 
 private fun ChatDensity.displayName(): String = name.lowercase(Locale.US).replaceFirstChar(Char::uppercase)
+
+@Composable
+internal fun LiveVoiceSettings(
+    settings: SettingsState,
+    onMode: (Boolean) -> Unit,
+    onCaptions: (Boolean) -> Unit,
+    onVoice: (String) -> Unit,
+    loadVoices: suspend () -> List<String>
+) {
+    TuneSection("Conversation")
+    TuneRow(R.drawable.ic_kz_voice_wave, "Gemini 4 Live · Alpha",
+        detail = "Native speech through OpenRouter. Turn off to use your usual voice settings.",
+        trailing = TuneTrailing.Switch(settings.geminiLive, onMode),
+        modifier = Modifier.testTag("gemini_live_toggle"))
+    if (settings.geminiLive) {
+        DotNotice("Voice streams microphone audio to Google via OpenRouter until muted or closed. Requires a global realtime key and credit. Audio costs about $3 per million input tokens and $12 per million output tokens. No chat history or tools.")
+        TuneRow(null, "Show my words", detail = "Temporary captions for your speech only.",
+            trailing = TuneTrailing.Switch(settings.liveCaptions, onCaptions))
+        var presets by remember { mutableStateOf(emptyList<String>()) }
+        var problem by remember { mutableStateOf<String?>(null) }
+        var attempt by remember { mutableIntStateOf(0) }
+        LaunchedEffect(attempt) {
+            problem = null
+            try {
+                presets = loadVoices()
+            } catch (e: java.util.concurrent.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                problem = (e as? ai.daylight.assistant.voice.LiveFailure)?.hint ?: "Could not load Gemini Live voices."
+            }
+        }
+        TuneSection("Choose a voice for the next session")
+        when {
+            problem != null -> TuneRow(null, "Retry", detail = problem, onClick = { attempt++ })
+            presets.isEmpty() -> DotNotice("Loading OpenRouter voices…")
+            else -> {
+                if (settings.liveVoice !in presets) DotNotice("Select a preset before opening Voice.")
+                presets.forEach { id ->
+                    TuneChoiceRow(id, GeminiLive.presets[id], settings.liveVoice == id, { onVoice(id) },
+                        Modifier.testTag("live_voice_$id"))
+                }
+            }
+        }
+    }
+}
