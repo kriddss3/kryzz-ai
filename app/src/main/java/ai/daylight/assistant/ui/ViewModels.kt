@@ -58,6 +58,9 @@ import ai.daylight.assistant.voice.SensitivityProfile
 import ai.daylight.assistant.voice.VoiceHearing
 import ai.daylight.assistant.voice.trimWavSilence
 import ai.daylight.assistant.voice.trimWavTail
+import ai.daylight.assistant.voice.GeminiLive
+import ai.daylight.assistant.voice.LiveFailure
+import ai.daylight.assistant.voice.LiveSession
 import ai.daylight.assistant.voice.VoiceConfig
 import ai.daylight.assistant.voice.VoicePhase
 import ai.daylight.assistant.voice.patchWavHeader
@@ -82,6 +85,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.supervisorScope
@@ -843,10 +847,55 @@ class ChatViewModel(private val container: AppContainer, val conversationId: Str
     val synthesizingMessageId = MutableStateFlow<String?>(null)
     private var speakMessageJob: Job? = null
 
+    private var voiceStart: Job? = null
+    private var live: LiveSession? = null
+    val liveActive = MutableStateFlow(false)
+
+    fun beginVoice() {
+        if (voiceStart?.isActive == true || voicePhase.value != VoicePhase.IDLE || generating.value) return
+        voiceStart = viewModelScope.launch {
+            try {
+                // Home can request Voice before the settings StateFlow has its first real value.
+                val prefs = container.preferences.state.first()
+                if (generating.value || voicePhase.value != VoicePhase.IDLE) return@launch
+                if (!prefs.geminiLive) {
+                    beginClassicVoice()
+                    return@launch
+                }
+                val key = container.credentials.openRouterKey().orEmpty()
+                if (key.isBlank()) throw LiveFailure("Add an OpenRouter key in Settings to use Gemini Live.")
+                if (prefs.liveVoice.isBlank()) throw LiveFailure("Choose a Gemini Live preset in Voice settings first.")
+                voiceTranscript.value = ""
+                voiceMicMuted.value = false
+                liveActive.value = true
+                voicePhase.value = VoicePhase.PROCESSING
+                val owner = coroutineContext[Job]
+                val session = LiveSession(prefs.liveVoice, prefs.liveCaptions,
+                    phase = { value -> viewModelScope.launch { if (liveActive.value && voiceStart == owner) voicePhase.value = value } },
+                    level = { if (isActive) voiceLevel.value = it },
+                    transcript = { if (isActive) voiceTranscript.value = it })
+                live = session
+                dictation.cancel()
+                speakMessageJob?.cancel()
+                container.voicePlayer.stop()
+                container.voiceRoute.enter {
+                    viewModelScope.launch { if (live === session) cancelVoice() }
+                }
+                session.run(key)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error.value = (e as? LiveFailure)?.hint ?: "Could not start voice. Check audio permissions and connection."
+            } finally {
+                if (isActive && liveActive.value) cancelVoice()
+            }
+        }
+    }
+
     /** Opens the microphone. The session auto-closes after speech + silence or the record cap.
      *  When [preserveMute] is true (re-arm after a reply), an existing mic mute is kept so the
      *  user's mute choice survives across reply cycles; a fresh start always begins unmuted. */
-    fun beginVoice(preserveMute: Boolean = false) {
+    private fun beginClassicVoice(preserveMute: Boolean = false) {
         if (voicePhase.value != VoicePhase.IDLE || generating.value) return
         // Voice-communication mode first, so the recorder opens on a path the echo
         // canceller can actually subtract the speaker from.
@@ -898,6 +947,10 @@ class ChatViewModel(private val container: AppContainer, val conversationId: Str
 
     /** Bubble tap: end listening / skip the current step, depending on the phase. */
     fun tapVoiceBubble() {
+        if (liveActive.value) {
+            if (voicePhase.value == VoicePhase.PROCESSING) cancelVoice() else setVoiceMuted(!voiceMicMuted.value)
+            return
+        }
         when (voicePhase.value) {
             VoicePhase.LISTENING -> stopVoiceRecording()
             VoicePhase.PROCESSING -> cancelVoice()
@@ -930,7 +983,7 @@ class ChatViewModel(private val container: AppContainer, val conversationId: Str
     fun setVoiceMuted(muted: Boolean) {
         if (voicePhase.value == VoicePhase.IDLE) return
         voiceMicMuted.value = muted
-        container.voiceRecorder.muted = muted
+        live?.let { it.muted = muted } ?: run { container.voiceRecorder.muted = muted }
         if (muted) voiceLevel.value = 0f
     }
 
@@ -1038,6 +1091,18 @@ voiceLevel.value = 0f
     fun cancelDictation() = dictation.cancel()
 
     fun cancelVoice() {
+        voiceStart?.cancel()
+        voiceStart = null
+        if (liveActive.value) {
+            live = null
+            liveActive.value = false
+            voicePhase.value = VoicePhase.IDLE
+            voiceMicMuted.value = false
+            voiceLevel.value = 0f
+            voiceTranscript.value = ""
+            container.voiceRoute.leave()
+            return
+        }
         voiceJob?.cancel()
         voiceJob = null
         intentionalVoiceCancel = true
@@ -1090,7 +1155,7 @@ voiceLevel.value = 0f
         voicePhase.value = VoicePhase.IDLE
         // Preserve voiceMicMuted: if the user muted during the reply, the next listening
         // turn stays muted until they explicitly unmute or end the session.
-        beginVoice(preserveMute = true)
+        beginClassicVoice(preserveMute = true)
     }
 
     private fun processVoiceClip(file: File) {
@@ -1752,6 +1817,7 @@ voiceLevel.value = 0f
     }
 
     override fun onCleared() {
+        cancelVoice()
         dictation.cancel()
         voiceJob?.cancel()
         voicePipelineJob?.cancel()
@@ -2038,6 +2104,11 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     fun setFishSpeed(value: Float) = viewModelScope.launch { container.preferences.setFishSpeed(value) }
     fun setVoiceEmotions(value: Boolean) = viewModelScope.launch { container.preferences.setVoiceEmotions(value) }
     fun setVoiceFishStreaming(value: Boolean) = viewModelScope.launch { container.preferences.setVoiceFishStreaming(value) }
+    fun setGeminiLive(value: Boolean) = viewModelScope.launch { container.preferences.setGeminiLive(value) }
+    fun setLiveVoice(value: String) = viewModelScope.launch { container.preferences.setLiveVoice(value) }
+    fun setLiveCaptions(value: Boolean) = viewModelScope.launch { container.preferences.setLiveCaptions(value) }
+    internal suspend fun liveVoices() = GeminiLive.voices(container.credentials.openRouterKey().orEmpty())
+
     fun setVoiceDirectAudio(value: Boolean) = viewModelScope.launch { container.preferences.setVoiceDirectAudio(value) }
     fun setVoiceSensitivity(value: ai.daylight.assistant.voice.VoiceSensitivity) = viewModelScope.launch { container.preferences.setVoiceSensitivity(value) }
     /** v2.1: Tune > Tour opens the first-run tour again. */

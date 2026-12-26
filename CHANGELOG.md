@@ -2,6 +2,12 @@
 
 Public GitHub versions. Internal Kryzz build numbers are in parentheses.
 
+## Unreleased · internal 5.14.0, versionCode 111
+
+- Added optional Gemini 4 Live via OpenRouter with 12 preset choices, spoken interruptions and optional caller captions.
+- Classic Voice remains the default. Live sessions keep no chat history and use no separate transcription or speech synthesis service.
+- [Preview setup and installation](./RELEASE_NOTES_5.14.0.md)
+
 ## v2.2 — 2026-11-27 (internal 5.13.10, versionCode 110)
 
 Ten internal drops since v2.1, together: real files and slide decks from chat, a voice session that no longer hears itself, your own photos in Make, a Web mode in Find, an auto-learning memory, and a new LED icon set. No database change. Full notes: [`RELEASE_NOTES_5.13.10.md`](./RELEASE_NOTES_5.13.10.md).

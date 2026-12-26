@@ -22,9 +22,12 @@ class VoiceRoute(context: Context) {
     private var previousCallVolume = -1
     private var focus: AudioFocusRequest? = null
 
-    fun enter() {
+    fun enter(onFocusLost: (() -> Unit)? = null) {
         if (active) return
-        if (audioManager.mode == AudioManager.MODE_IN_CALL) return
+        if (audioManager.mode == AudioManager.MODE_IN_CALL) {
+            if (onFocusLost != null) throw LiveFailure("End the phone call before opening Gemini Live.")
+            return
+        }
         previousMode = audioManager.mode
         @Suppress("DEPRECATION")
         previousSpeaker = audioManager.isSpeakerphoneOn
@@ -39,9 +42,18 @@ class VoiceRoute(context: Context) {
             .build()
         val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
             .setAudioAttributes(attributes)
+            .apply {
+                if (onFocusLost != null) setOnAudioFocusChangeListener { change ->
+                    if (change < 0) onFocusLost()
+                }
+            }
             .build()
         focus = request
-        runCatching { audioManager.requestAudioFocus(request) }
+        val granted = runCatching { audioManager.requestAudioFocus(request) }.getOrNull()
+        if (onFocusLost != null && granted != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            leave()
+            throw LiveFailure("Audio is in use. Try Gemini Live again when it is available.")
+        }
     }
 
     fun leave() {
