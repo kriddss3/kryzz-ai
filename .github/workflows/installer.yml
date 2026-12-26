@@ -33,15 +33,30 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
           image='system-images;android-35;google_apis;x86_64'
           sdkmanager "emulator" "$image" > sdk.log
-          echo no | avdmanager create avd -n check -k "$image"
-          "$ANDROID_HOME/emulator/emulator" -avd check -no-window -no-audio -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
-          timeout 300 bash -c 'until [[ $(adb shell getprop sys.boot_completed 2>/dev/null) == 1 ]]; do sleep 3; done' || { tail -50 emulator.log; exit 1; }
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n check -k "$image" -p "$ANDROID_AVD_HOME/check.avd"
+          if ! test -f "$ANDROID_AVD_HOME/check.ini"; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s/check.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/check.ini"
+          fi
+          test -s "$ANDROID_AVD_HOME/check.avd/config.ini"
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -list-avds
+          "$ANDROID_HOME/emulator/emulator" -avd check -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader > emulator.log 2>&1 &
+          pid=$!
+          for _ in {1..120}; do
+            kill -0 "$pid" || { tail -60 emulator.log; exit 1; }
+            [[ $(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]] && break
+            sleep 3
+          done
+          adb devices
           adb shell getprop ro.build.fingerprint
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
       - name: Install exact APK without test exemptions
         run: |
           set -euo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
           adb install previous.apk
           date -u
           if [[ ${{ matrix.setup }} == older-debug ]]; then
