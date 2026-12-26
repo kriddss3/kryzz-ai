@@ -204,6 +204,8 @@ class VoiceRecorder(private val context: Context) {
      * source cannot be opened.
      */
     private fun openRecorder(bufSize: Int): AudioRecord? {
+        if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED) return null
         val sources = intArrayOf(
             MediaRecorder.AudioSource.VOICE_COMMUNICATION,
             MediaRecorder.AudioSource.MIC

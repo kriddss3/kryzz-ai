@@ -8,7 +8,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createComposeRule
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -22,7 +21,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class LiveVoiceSettingsTest {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = createHostedComposeRule()
 
     @Test fun optInSelectAndReturnToClassicWithoutLosingEitherVoice() {
         val prefs = AppPreferences(RuntimeEnvironment.getApplication())

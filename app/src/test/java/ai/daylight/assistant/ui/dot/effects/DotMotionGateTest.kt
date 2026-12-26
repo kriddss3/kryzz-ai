@@ -3,7 +3,7 @@ package ai.daylight.assistant.ui.dot.effects
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.IntState
 import androidx.compose.runtime.State
-import androidx.compose.ui.test.junit4.createComposeRule
+import ai.daylight.assistant.ui.createHostedComposeRule
 import ai.daylight.assistant.ui.theme.LocalKryzzMotionEnabled
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
@@ -16,7 +16,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class DotMotionGateTest {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = createHostedComposeRule()
 
     private fun ticker(motion: Boolean, running: Boolean = true): IntState {
         var state: IntState? = null

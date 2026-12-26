@@ -2,7 +2,11 @@
 
 Public GitHub versions. Internal Kryzz build numbers are in parentheses.
 
-## Unreleased · internal 5.14.0, versionCode 111
+## v2.3-preview.2 · internal 5.14.1, versionCode 112
+
+- Added a smaller standalone preview with a distinct Android package and launcher label. It keeps stable and debug installations intact. [Install notes](./RELEASE_NOTES_5.14.1.md)
+
+## v2.3-preview.1 · internal 5.14.0, versionCode 111
 
 - Added optional Gemini 4 Live via OpenRouter with 12 preset choices, spoken interruptions and optional caller captions.
 - Classic Voice remains the default. Live sessions keep no chat history and use no separate transcription or speech synthesis service.

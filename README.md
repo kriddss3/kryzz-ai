@@ -26,11 +26,11 @@ v2 is a full redesign in a Nothing-style dot-matrix look: black and white, one y
 
 ---
 
-## Source preview · 5.14.0 (111)
+## Standalone preview · 5.14.1 (112)
 
 **Tune → Voice → Gemini 4 Live · Alpha** enables native two-way speech with up to 12 preset voices. Select a voice and open Voice from Home or chat. Your microphone streams through OpenRouter to Google while unmuted. A global realtime-enabled key and credit are required. Audio is approximately $3 per million input tokens and $12 per million output tokens. This mode keeps no chat transcript. See [setup, pricing and installation notes](./RELEASE_NOTES_5.14.0.md).
 
-The preview debug APK installs separately from the stable app. The following downloads are the published v2.2 builds.
+[Preview 2](./RELEASE_NOTES_5.14.1.md) is an optimized, test-signed APK that installs alongside both stable and earlier debug builds. Run `bash gradlew assemblePreview` to build it. The following stable downloads are the published v2.2 builds.
 
 ## Install in 60 seconds
 
