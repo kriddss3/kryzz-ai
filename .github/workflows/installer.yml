@@ -5,7 +5,7 @@ on:
 permissions: {}
 jobs:
   install:
-    if: github.repository == 'kriddss3/kryzz-ai' && github.event.created
+    if: github.repository == 'kriddss3/kryzz-ai'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -30,6 +30,7 @@ jobs:
         run: |
           set -e
           if ! test -w /dev/kvm; then sudo setfacl -m u:$(id -un):rw /dev/kvm; fi
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
           image='system-images;android-35;google_apis;x86_64'
           sdkmanager "emulator" "$image" > sdk.log
           echo no | avdmanager create avd -n check -k "$image"
