@@ -1,0 +1,63 @@
+name: Attach v2.3-preview.1 debug build
+on:
+  push:
+    branches: [preview/attach-v2.3-preview.1]
+    paths: [.github/workflows/attach-v2.3-preview.1.yml]
+permissions: {}
+jobs:
+  build:
+    if: github.repository == 'kriddss3/kryzz-ai' && github.event.created
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: 96b1264e71f750876aa318f45901da36a2236b34
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Test and verify debug package
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 96b1264e71f750876aa318f45901da36a2236b34
+          bash gradlew --no-daemon testDebugUnitTest assembleDebug
+          apk=kryzz-ai-5.14.0-ci-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk "$apk"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/aapt" dump badging "$apk" > badging.txt
+          grep -F "package: name='ai.daylight.assistant.debug' versionCode='111' versionName='5.14.0'" badging.txt
+          "$tools/apksigner" verify --print-certs "$apk" > signer.txt
+          grep -F 'CN=Android Debug' signer.txt
+          grep -E '^Signer #1 certificate SHA-256 digest: [0-9a-f]{64}$' signer.txt
+          sha256sum "$apk" > SHA256SUMS-ci.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: verified-debug
+          retention-days: 1
+          path: |
+            kryzz-ai-5.14.0-ci-debug.apk
+            SHA256SUMS-ci.txt
+  attach:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: verified-debug
+      - name: Attach only to the existing preview without replacing assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: kriddss3/kryzz-ai
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS-ci.txt
+          test "$(gh api repos/kriddss3/kryzz-ai/git/ref/tags/v2.3-preview.1 --jq '.object.sha')" = 96b1264e71f750876aa318f45901da36a2236b34
+          gh api repos/kriddss3/kryzz-ai/releases/tags/v2.3-preview.1 | jq -e '.id == 498467207 and .prerelease and (.draft | not) and (.assets | length == 0)'
+          gh release upload v2.3-preview.1 kryzz-ai-5.14.0-ci-debug.apk SHA256SUMS-ci.txt
