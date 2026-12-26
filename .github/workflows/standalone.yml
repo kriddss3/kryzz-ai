@@ -1,0 +1,97 @@
+name: Verify and publish standalone Preview 2
+on:
+  push:
+    branches: [preview/install-and-publish-2]
+    paths: [.github/workflows/standalone.yml]
+permissions: {}
+jobs:
+  build:
+    if: github.repository == 'kriddss3/kryzz-ai' && github.event.created
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: 38332c7a61c0ce11c51b4058d6877f185a797b35
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Test and verify standalone package
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 38332c7a61c0ce11c51b4058d6877f185a797b35
+          bash gradlew --no-daemon testDebugUnitTest assemblePreview
+          apk=kryzz-ai-5.14.1-standalone.apk
+          cp app/build/outputs/apk/preview/app-preview.apk "$apk"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/aapt" dump badging "$apk" > badging.txt
+          grep -F "package: name='ai.daylight.assistant.preview2' versionCode='112' versionName='5.14.1'" badging.txt
+          "$tools/apksigner" verify --print-certs "$apk" > signer.txt
+          grep -F 'CN=Android Debug' signer.txt
+          grep -E '^Signer #1 certificate SHA-256 digest: [0-9a-f]{64}$' signer.txt
+          sha256sum "$apk" > SHA256SUMS.txt
+          if grep -q application-debuggable badging.txt; then exit 1; fi
+          grep -F arm64-v8a badging.txt
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          base=https://github.com/kriddss3/kryzz-ai/releases/download
+          curl -fsSL "$base/v2.3-preview.1/kryzz-ai-5.14.0-ci-debug.apk" -o debug.apk
+          curl -fsSL "$base/v2.2/kryzz-ai-5.13.10-release.apk" -o stable.apk
+          echo "a0dc4b9d5b23075fa0f7b829aa87b3ab6f00b213b459745c1173a6332c0275fe  debug.apk" | sha256sum -c
+          echo "aa694ffb47d2c44b4526cee6b3a285504065651b8e5b1c47b0ea914a64b6744e  stable.apk" | sha256sum -c
+      - name: Boot Android 15
+        run: |
+          set -e
+          if ! test -w /dev/kvm; then sudo setfacl -m u:$(id -un):rw /dev/kvm; fi
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager "emulator" "$image" > sdk.log
+          echo no | avdmanager create avd -n check -k "$image"
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd check -no-window -no-boot-anim -no-metrics -no-audio -no-snapshot -gpu swiftshader > emulator.log 2>&1 &
+          timeout 360 bash -c 'until [[ $(adb shell getprop sys.boot_completed 2>/dev/null) == 1 ]]; do sleep 3; done' || { tail -50 emulator.log; exit 1; }
+          adb shell getprop ro.build.fingerprint
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb install stable.apk
+          adb install debug.apk
+          date -u
+          adb install kryzz-ai-5.14.1-standalone.apk
+          adb shell am start -W -n ai.daylight.assistant.preview2/ai.daylight.assistant.MainActivity
+          sleep 6
+          adb shell pidof ai.daylight.assistant.preview2
+          adb shell pm list packages | grep ai.daylight.assistant
+          adb shell dumpsys activity activities | grep -i "resumedactivity.*ai.daylight.assistant.preview2" || adb shell dumpsys window | grep "mCurrentFocus.*ai.daylight.assistant.preview2"
+          adb shell uiautomator dump /sdcard/ui.xml
+          adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]*"' | grep -v 'text=""' || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: verified-standalone
+          retention-days: 1
+          path: |
+            kryzz-ai-5.14.1-standalone.apk
+            SHA256SUMS.txt
+  attach:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: verified-standalone
+      - name: Publish the tested file as a new prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: kriddss3/kryzz-ai
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS.txt
+          gh release create v2.3-preview.2 kryzz-ai-5.14.1-standalone.apk SHA256SUMS.txt \
+            --target 38332c7a61c0ce11c51b4058d6877f185a797b35 --prerelease --latest=false \
+            --title 'Kryzz AI v2.3 Preview 2 · Standalone' \
+            --notes 'Install kryzz-ai-5.14.1-standalone.apk alongside your existing apps. This optimized build uses a test certificate and separate storage. Keep your existing installation. Tested on the Android 15 emulator. Physical HyperOS installation and live inference remain unverified.'
