@@ -1,0 +1,58 @@
+name: Android 15 installer check
+on:
+  push:
+    branches: [checks/preview1-install]
+permissions: {}
+jobs:
+  install:
+    if: github.repository == 'kriddss3/kryzz-ai' && github.event.created
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        setup: [stable, older-debug]
+    steps:
+      - name: Verify release downloads
+        run: |
+          set -eu
+          base=https://github.com/kriddss3/kryzz-ai/releases/download
+          curl -fsSL "$base/v2.3-preview.1/kryzz-ai-5.14.0-ci-debug.apk" -o preview.apk
+          echo "a0dc4b9d5b23075fa0f7b829aa87b3ab6f00b213b459745c1173a6332c0275fe  preview.apk" | sha256sum -c
+          if [[ ${{ matrix.setup }} == stable ]]; then
+            curl -fsSL "$base/v2.2/kryzz-ai-5.13.10-release.apk" -o previous.apk
+            echo "aa694ffb47d2c44b4526cee6b3a285504065651b8e5b1c47b0ea914a64b6744e  previous.apk" | sha256sum -c
+          else
+            curl -fsSL "$base/v2.2/kryzz-ai-5.13.10-debug.apk" -o previous.apk
+            echo "d94a7345708feb708ca099ff4685c387df4366aa37255633c9cbc03aea116ff4  previous.apk" | sha256sum -c
+          fi
+      - name: Boot Android 15
+        run: |
+          set -e
+          if ! test -w /dev/kvm; then sudo setfacl -m u:$(id -un):rw /dev/kvm; fi
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager "emulator" "$image" > sdk.log
+          echo no | avdmanager create avd -n check -k "$image"
+          "$ANDROID_HOME/emulator/emulator" -avd check -no-window -no-audio -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
+          timeout 300 bash -c 'until [[ $(adb shell getprop sys.boot_completed 2>/dev/null) == 1 ]]; do sleep 3; done' || { tail -50 emulator.log; exit 1; }
+          adb shell getprop ro.build.fingerprint
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+      - name: Install exact APK without test exemptions
+        run: |
+          set -euo pipefail
+          adb install previous.apk
+          date -u
+          if [[ ${{ matrix.setup }} == older-debug ]]; then
+            adb install -r preview.apk > result.txt 2>&1 || true
+            cat result.txt
+            grep INSTALL_FAILED_UPDATE_INCOMPATIBLE result.txt
+          else
+            adb install preview.apk
+            adb shell am start -W -n ai.daylight.assistant.debug/ai.daylight.assistant.MainActivity
+            sleep 5
+            adb shell pidof ai.daylight.assistant.debug
+            adb shell dumpsys activity activities | grep -m1 'ResumedActivity.*ai.daylight.assistant.debug' || adb shell dumpsys window | grep mCurrentFocus
+            adb shell uiautomator dump /sdcard/ui.xml
+            adb shell cat /sdcard/ui.xml | grep -o 'text="[^"]*"' | grep -v 'text=""' || true
+          fi
